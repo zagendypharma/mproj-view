@@ -1,4 +1,4 @@
-// إخفاء البيانات الشخصية قبل النشر على مستودع عام.
+// إخفاء البيانات الشخصية والمصادر الداخلية قبل النشر على مستودع عام.
 // أي نص بيعدي من هنا قبل ما يتكتب في data/council.json.
 
 const RULES = [
@@ -10,15 +10,46 @@ const RULES = [
   [/[\w.+-]+@[\w-]+\.[A-Za-z]{2,}/g, '[بريد محذوف]'],
 ];
 
+// مسارات الملفات الداخلية اللي ممنوع تظهر (ذاكرة الوكيل، ملفات الشغل المحلية)
+const INTERNAL_PATH = /memory\/|~\//;
+// اسم ملف داخلي بصيغة something.md
+const MD_NAME = /[\w-]+\.md/;
+
+// أقواس فيها مصدر داخلي بتتشال بالكامل عشان الجملة تفضل مقروءة من غير أي أثر
+function stripInternalParens(text) {
+  return text.replace(/\(([^()]*)\)/g, (whole, inner) => {
+    if (INTERNAL_PATH.test(inner)) return '';
+    if (inner.includes('المصدر') && MD_NAME.test(inner)) return '';
+    return whole;
+  });
+}
+
+// أرقام التذاكر والمعرّفات الرقمية الطويلة
+function stripLongIds(text) {
+  return text
+    .replace(/رقم\s+\d{8,}/g, '')
+    .replace(/(?<![\d.])\d{8,}(?![\d])/g, '');
+}
+
+// تنضيف المسافات والفواصل بعد الحذف
+function tidy(text) {
+  return text
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +([،.:؛!؟])/g, '$1')
+    .replace(/[ \t]+$/gm, '');
+}
+
 // أسماء أو كلمات ممنوع تظهر، تتضاف هنا لو ظهرت في مراجعة المحتوى.
 const BLOCKLIST = [];
 
 export function redact(text) {
   if (typeof text !== 'string' || !text) return text;
-  let out = text;
+  let out = stripInternalParens(text);
+  out = out.replace(/(?:memory|~)\/[^\s،)\]]+/g, '');
   for (const [re, rep] of RULES) out = out.replace(re, rep);
-  for (const word of BLOCKLIST) out = out.split(word).join('[محذوف]');
-  return out;
+  out = stripLongIds(out);
+  for (const word of BLOCKLIST) out = out.split(word).join('');
+  return tidy(out);
 }
 
 export function redactDeep(value) {
