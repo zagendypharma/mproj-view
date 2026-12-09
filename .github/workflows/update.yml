@@ -1,0 +1,55 @@
+name: تحديث الصفحة
+
+# بيشتغل تلقائيًا كل ٦ ساعات، وعند أي تعديل على main، أو يدويًا من تبويب Actions.
+# لو أضفت السر MPROJ_TOKEN (توكن قراءة على مستودع Mproj) الصفحة بتتحدث من الإيشوز والتعليقات
+# الجديدة تلقائيًا. من غيره الصفحة بتتبني من آخر نسخة محفوظة في data/council.json.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mproj-view-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: جلب المحتوى من مستودع Mproj
+        env:
+          MPROJ_TOKEN: ${{ secrets.MPROJ_TOKEN }}
+        run: |
+          if [ -n "$MPROJ_TOKEN" ]; then
+            node scripts/fetch.mjs
+          else
+            echo "MPROJ_TOKEN غير مضاف — هنبني الصفحة من آخر نسخة محفوظة."
+          fi
+
+      - name: بناء الصفحة
+        run: node scripts/build.mjs
+
+      - name: حفظ التغييرات
+        run: |
+          git config user.name "mproj-view bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/council.json index.html
+          if git diff --cached --quiet; then
+            echo "لا يوجد تغيير في المحتوى."
+          else
+            git commit -m "تحديث تلقائي للصفحة [skip ci]"
+            git push
+          fi
